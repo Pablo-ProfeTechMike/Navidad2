@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Santa's Delivery Dash</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="https://i.pinimg.com/originals/59/d8/b8/59d8b8aa1e4730974722556a03403d72.gif">
+
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cherry+Bomb+One&family=Inter:wght@400;700&display=swap');
+
+:root{
+  --bg1:#1e3a8a;
+  --bg2:#0c4a6e;
+  --card:#1f2937;
+  --accent:#ef4444;
+  --gold:#fcd34d;
+}
+
+html, body{
+  height:100%;
+  margin:0;
+  font-family:Inter, sans-serif;
+  overflow:hidden;
+}
+
+/* 🎥 VIDEO FULLSCREEN */
+#bgVideo{
+  position:fixed;
+  inset:0;
+  width:100vw;
+  height:100vh;
+  object-fit:cover;
+  z-index:-2;
+}
+
+/* 🎮 CONTENIDO ARRIBA */
+body{
+  display:flex;
+  justify-content:center;
+  align-items:flex-start;
+  padding-top:40px;
+  background:rgba(0,0,0,0.35); /* overlay */
+}
+
+
+#game-container{
+  background:var(--card);
+  border:8px solid var(--accent);
+  border-radius:20px;
+  padding:10px;
+  width:720px;
+  max-width:95vw;
+  box-shadow:0 0 30px rgba(239,68,68,.6);
+  position:relative;
+}
+
+#gameCanvas {
+  width: 685px;   /* Fijo */
+  height: 440px;  /* Fijo */
+  border-radius: 12px;
+  display: block;
+  background: url('https://i.pinimg.com/originals/84/ed/46/84ed463637fc20bce821215b87894d80.gif') no-repeat center center;
+  background-size: cover; /* Ajusta el GIF al canvas */
+}
+
+#ui-panel{
+  display:none;
+  justify-content:space-between;
+  padding:12px;
+  margin-top:10px;
+  background:#0b1220;
+  border-radius:10px;
+  color:var(--gold);
+  font-family:'Cherry Bomb One', cursive;
+}
+
+.ui-item{
+  font-size:1.2rem;
+}
+
+#start-screen,
+#game-over-screen{
+  position:absolute;
+  inset:10px;
+  background:rgba(0,0,0,.8);
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  color:white;
+  border-radius:12px;
+  z-index:10;
+}
+
+#game-over-screen{ display:none; }
+
+.title{
+  font-family:'Cherry Bomb One', cursive;
+  font-size:3rem;
+  color:var(--gold);
+  text-shadow:3px 3px var(--accent);
+}
+
+.btn{
+  background:#10b981;
+  padding:10px 20px;
+  border-radius:10px;
+  color:white;
+  margin:8px;
+  cursor:pointer;
+  border:none;
+}
+.btn.secondary{
+  background:var(--gold);
+  color:black;
+}
+/* =====================
+   RESPONSIVE
+===================== */
+
+/* Tablets */
+@media (max-width: 900px){
+  #game-container{
+    width: 95vw;
+  }
+
+  .title{
+    font-size: 2.4rem;
+  }
+
+  .ui-item{
+    font-size: 1.1rem;
+  }
+}
+
+/* Celulares */
+@media (max-width: 600px){
+  html,body{
+    padding-top: 10px;
+  }
+
+  #game-container{
+    width: 100vw;
+    border-radius: 0;
+    border-width: 5px;
+  }
+
+ #gameCanvas{
+  display:block;
+  width:100%;
+  max-width:100%;
+  aspect-ratio: 720 / 460;
+  border-radius:12px;
+ }
+
+  .title{
+    font-size: 2rem;
+  }
+
+  .btn{
+    width: 90%;
+    font-size: 1rem;
+  }
+
+  #ui-panel{
+    flex-direction: column;
+    gap: 6px;
+    text-align: center;
+  }
+}
+
+</style>
+</head>
+
+<body>
+<!-- 🎥 VIDEO DE FONDO -->
+  <video id="bgVideo" autoplay muted loop playsinline>
+    <source src="fondo.mp4" type="video/mp4">
+  </video>
+<div id="game-container">
+
+<canvas id="gameCanvas" width="685" height="440"></canvas>
+
+<div id="ui-panel">
+  <div class="ui-item">🎁 Regalos: <span id="score">0</span></div>
+  <div class="ui-item">❤️ Vidas: <span id="lives"></span></div>
+</div>
+
+<div id="start-screen">
+  <h1 class="title">Santa's Delivery Dash</h1>
+  <p>Entrega regalos 🎁 y evita alienígenas 👽</p>
+  <button id="startButton" class="btn">Comenzar</button>
+</div>
+
+<div id="game-over-screen">
+  <h1 class="title">¡Game Over!</h1>
+  <p>Regalos entregados: <span id="finalScore">0</span></p>
+  <button id="restartButton" class="btn">Reiniciar</button>
+  <button id="backToStartButton" class="btn secondary">Inicio</button>
+</div>
+
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const startScreen = document.getElementById('start-screen');
+const gameOverScreen = document.getElementById('game-over-screen');
+const uiPanel = document.getElementById('ui-panel');
+
+const scoreDisplay = document.getElementById('score');
+const livesDisplay = document.getElementById('lives');
+const finalScoreDisplay = document.getElementById('finalScore');
+
+const startButton = document.getElementById('startButton');
+const restartButton = document.getElementById('restartButton');
+const backButton = document.getElementById('backToStartButton');
+
+/* =====================
+   IMÁGENES
+===================== */
+const imgSanta = new Image(); imgSanta.src='img/santa_claus.png';
+const imgHouse = new Image(); imgHouse.src='img/casa.png';
+const imgAlien = new Image(); imgAlien.src='img/alien.png';
+const imgGift  = new Image(); imgGift.src='img/regalo.png';
+
+/* 👉 ESCALA GENERAL (solo esto agranda todo) */
+const SCALE = 1.25;
+
+/* =====================
+   SONIDOS
+===================== */
+const sndGift  = new Audio('sounds/orb.mp3');
+const sndHit   = new Audio('sounds/classic_hurt.mp3');
+const sndOver  = new Audio('sounds/sega-rally-15-game-over-yeah1.mp3');
+const sndBg    = new Audio('sounds/navidad.mp3');
+
+sndBg.loop = true;
+sndBg.volume = 0.6;
+sndGift.volume = 0.6;
+sndHit.volume  = 0.6;
+sndOver.volume = 0.7;
+
+/* =====================
+   VARIABLES
+===================== */
+let santa, entities = [];
+let score = 0;
+let lives = 4;
+let running = false;
+let houseTimer = 0;
+let alienTimer = 0;
+
+/* =====================
+   CLASE BASE
+===================== */
+class Entity{
+  constructor(x,y,w,h){
+    this.x=x; this.y=y; this.w=w; this.h=h;
+    this.vx=0; this.vy=0;
+    this.flash=null;
+    this.flashT=0;
+  }
+
+  update(){
+    this.x += this.vx;
+    this.y += this.vy;
+
+    if(this.flashT > 0){
+      this.flashT--;
+      if(this.flashT === 0) this.flash = null;
+    }
+  }
+
+  draw(img){
+    if(this.flash && this.flashT % 4 < 2){
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = this.flash;
+      ctx.fillRect(this.x,this.y,this.w,this.h);
+      ctx.globalAlpha = 1;
+    }
+    ctx.drawImage(img,this.x,this.y,this.w,this.h);
+  }
+
+  hit(o){
+    return this.x < o.x+o.w && this.x+this.w > o.x &&
+           this.y < o.y+o.h && this.y+this.h > o.y;
+  }
+}
+
+/* =====================
+   CONTROL DEL JUEGO
+===================== */
+function startGame(){
+  score = 0;
+  lives = 4;
+  entities = [];
+  houseTimer = 0;
+  alienTimer = 0;
+
+  santa = new Entity(
+    canvas.width/2 - (120*SCALE)/2,
+    40,
+    120 * SCALE,
+    60 * SCALE
+  );
+
+  running = true;
+
+  uiPanel.style.display='flex';
+  startScreen.style.display='none';
+  gameOverScreen.style.display='none';
+
+  sndBg.currentTime = 0;
+  sndBg.play();
+
+  updateUI();
+  loop();
+  resizeCanvas();
+}
+
+function endGame(){
+  running = false;
+  sndBg.pause();
+  sndOver.play();
+  finalScoreDisplay.textContent = score;
+  gameOverScreen.style.display = 'flex';
+}
+
+function updateUI(){
+  scoreDisplay.textContent = score;
+  livesDisplay.textContent = '❤️'.repeat(lives);
+}
+
+/* =====================
+   INPUT
+===================== */
+canvas.addEventListener('mousemove',e=>{
+  if(!running) return;
+  const r = canvas.getBoundingClientRect();
+  santa.x = e.clientX - r.left - santa.w/2;
+  santa.y = e.clientY - r.top  - santa.h/2;
+});
+
+canvas.addEventListener('click',()=>{
+  if(!running) return;
+  entities.push({
+    type:'gift',
+    e:new Entity(
+      santa.x + santa.w/2 - (16*SCALE)/2,
+      santa.y + santa.h,
+      16 * SCALE,
+      16 * SCALE
+    )
+  });
+});
+
+/* =====================
+   GAME LOOP
+===================== */
+function loop(){
+  if(!running) return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  santa.update();
+  santa.draw(imgSanta);
+
+  houseTimer++;
+  alienTimer++;
+
+  if(houseTimer > 90){
+    entities.push({
+      type:'house',
+      e:new Entity(
+        Math.random()*(canvas.width - 120*SCALE),
+        -80 * SCALE,
+        120 * SCALE,
+        80 * SCALE
+      )
+    });
+    houseTimer = 0;
+  }
+
+  if(alienTimer > 140){
+    entities.push({
+      type:'alien',
+      e:new Entity(
+        Math.random()*(canvas.width - 40*SCALE),
+        -40 * SCALE,
+        40 * SCALE,
+        40 * SCALE
+      )
+    });
+    alienTimer = 0;
+  }
+
+  entities = entities.filter(o=>{
+    const e = o.e;
+
+    if(o.type==='house') e.vy = 2;
+    if(o.type==='alien') e.vy = 3;
+    if(o.type==='gift')  e.vy = 4;
+
+    e.update();
+
+    if(o.type==='gift'){
+      entities.forEach(h=>{
+        if(h.type==='house' && e.hit(h.e)){
+          score++;
+          sndGift.currentTime = 0;
+          sndGift.play();
+          h.e.flash = 'rgba(0,255,0,.6)';
+          h.e.flashT = 12;
+          updateUI();
+          e.y = 9999;
+        }
+      });
+    }
+
+    if(o.type==='alien' && e.hit(santa)){
+      lives--;
+      sndHit.currentTime = 0;
+      sndHit.play();
+      santa.flash = 'rgba(255,0,0,.7)';
+      santa.flashT = 20;
+      updateUI();
+      if(lives <= 0) endGame();
+      e.y = 9999;
+    }
+
+    e.draw(
+      o.type==='house' ? imgHouse :
+      o.type==='alien' ? imgAlien :
+      imgGift
+    );
+
+    return e.y < canvas.height + 100;
+  });
+
+  requestAnimationFrame(loop);
+}
+
+/* =====================
+   BOTONES
+===================== */
+startButton.onclick = startGame;
+restartButton.onclick = startGame;
+backButton.onclick = ()=>{
+  gameOverScreen.style.display='none';
+  startScreen.style.display='flex';
+
+  function resizeCanvas(){
+  const maxWidth = Math.min(window.innerWidth * 0.95, 720);
+  const scale = maxWidth / 720;
+
+  canvas.width  = 720;
+  canvas.height = 460;
+
+  canvas.style.width  = (720 * scale) + 'px';
+  canvas.style.height = (460 * scale) + 'px';
+}
+
+window.addEventListener('resize', resizeCanvas);
+
+canvas.addEventListener('touchmove', e=>{
+  if(!running) return;
+  e.preventDefault();
+
+  const touch = e.touches[0];
+  const r = canvas.getBoundingClientRect();
+
+  santa.x = touch.clientX - r.left - santa.w/2;
+  santa.y = touch.clientY - r.top  - santa.h/2;
+},{ passive:false });
+
+canvas.addEventListener('touchstart', ()=>{
+  if(!running) return;
+  entities.push({
+    type:'gift',
+    e:new Entity(
+      santa.x + santa.w/2 - 8,
+      santa.y + santa.h,
+      16 * SCALE,
+      16 * SCALE
+    )
+  });
+});
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js');
+}
+
+
+};
+</script>
+
+</body>
+</html>
